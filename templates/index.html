@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linkİndir</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>{% raw %}
+:root{--bg:#e9edf4;--ink:#101a33;--mut:#5b6580;--line:#c6cedd;--acc:#2447f5;--card:#f7f9fd}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1424;--ink:#e8ecf8;--mut:#8f9bb8;--line:#283250;--acc:#6f8bff;--card:#151d33}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:400 17px/1.5 "Bricolage Grotesque",system-ui,sans-serif;display:grid;place-items:center;padding:24px}
+main{width:min(720px,100%)}
+h1{font-size:clamp(40px,9vw,76px);line-height:.95;font-weight:800;letter-spacing:-.04em;margin:0 0 12px}
+p.sub{color:var(--mut);margin:0 0 28px;max-width:46ch}
+.bar{display:flex;gap:8px;background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:8px}
+input{flex:1;min-width:0;border:0;background:none;font:inherit;color:inherit;padding:10px 12px;outline:0}
+button,a.btn{font:600 16px inherit;font-family:inherit;background:var(--acc);color:#fff;border:0;border-radius:9px;padding:10px 20px;cursor:pointer;text-decoration:none;display:inline-block}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#res{margin-top:20px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;display:none;gap:18px}
+#res.on{display:flex;flex-wrap:wrap}
+#res img{width:200px;max-width:100%;border-radius:8px;align-self:flex-start}
+#res .body{flex:1;min-width:220px}
+#res h2{font-size:20px;margin:0 0 4px;word-break:break-word}
+.meta{color:var(--mut);font-size:15px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select{font:inherit;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:inherit}
+#err{margin-top:14px;color:#c0262d;min-height:1.5em}
+@media (prefers-color-scheme:dark){ #err{color:#ff8a8f}}
+{% endraw %}</style>
+</head>
+<body>
+<main>
+  <h1>Linki yapıştır, indir.</h1>
+  <p class="sub">Video, ses ya da düz dosya bağlantısını yapıştır; ne olduğunu bulup indirme seçeneklerini göstereyim.</p>
+  <div class="bar">
+    <input id="url" type="text" inputmode="url" autocomplete="off" style="color:inherit;-webkit-text-fill-color:currentColor" placeholder="https://..." aria-label="Bağlantı" autofocus>
+    <button id="go">Bağlantıyı kontrol et</button>
+  </div>
+  <div id="err" role="alert"></div>
+  <section id="res"></section>
+  {% if not ffmpeg %}<p class="meta">ffmpeg kurulu değil: en yüksek kalite birleştirme ve MP3 dönüşümü kapalı.</p>{% endif %}
+</main>
+<script>{% raw %}
+const $=s=>document.querySelector(s), url=$("#url"), go=$("#go"), res=$("#res"), err=$("#err");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const size=n=>n?(n/1048576).toFixed(1)+" MB":"";
+const dur=s=>s?Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0"):"";
+
+async function check(){
+  err.textContent=""; res.className=""; go.disabled=true; go.textContent="Kontrol ediliyor…";
+  try{
+    const r=await fetch("/api/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:url.value})});
+    const d=await r.json(); if(!r.ok) throw new Error(d.error||"Hata");
+    const u=encodeURIComponent(url.value.trim());
+    if(d.kind==="media"){
+      const opts=(d.heights.length?d.heights:[""]).map(h=>`<option value="${h}">${h?h+"p":"En iyi kalite"}</option>`).join("");
+      res.innerHTML=`${d.thumb?`<img src="${esc(d.thumb)}" alt="">`:""}<div class="body"><h2>${esc(d.title)}</h2><div class="meta">${dur(d.duration)}</div>
+      <div class="row"><select id="h" aria-label="Kalite">${opts}</select>
+      <a class="btn" id="dv" href="#">Videoyu indir</a><a class="btn" id="da" href="#" style="background:var(--ink);color:var(--bg)">Sadece ses</a></div></div>`;
+      const set=()=>{ $("#dv").href=`/api/download?mode=video&height=${$("#h").value}&url=${u}`; };
+      $("#da").href=`/api/download?mode=audio&url=${u}`; set(); $("#h").onchange=set;
+    }else{
+      res.innerHTML=`<div class="body"><h2>${esc(d.title)}</h2><div class="meta">${esc(d.type)} ${size(d.size)}</div>
+      <a class="btn" href="/api/download?mode=file&url=${u}">Dosyayı indir</a></div>`;
+    }
+    res.className="on";
+  }catch(e){ err.textContent=e.message; }
+  go.disabled=false; go.textContent="Bağlantıyı kontrol et";
+}
+go.onclick=check; url.addEventListener("keydown",e=>{ if(e.key==="Enter") check(); });
+{% endraw %}</script>
+</body>
+</html>
